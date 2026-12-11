@@ -37,6 +37,8 @@ button{font-family:inherit}
 .sky{position:relative;height:300px;background:linear-gradient(180deg,#BFE3F7 0,#DDF0F8 70%,#FFF6E8 100%);overflow:hidden}
 .sky svg.hills{position:absolute;left:0;bottom:0;width:100%;height:150px}
 .sign{position:absolute;left:50%;top:46px;transform:translateX(-50%) rotate(-2deg);width:300px;padding:16px 18px 18px;background:#fff;border-radius:24px;box-shadow:0 6px 0 #E8C99C,0 12px 26px rgba(80,60,30,.15);text-align:center}
+.stag{position:absolute;left:50%;top:12px;transform:translateX(-50%);white-space:nowrap;padding:5px 12px;border-radius:999px;background:#E0353A;color:#fff;font:700 13px/1.2 'Noto Sans KR',sans-serif;box-shadow:0 3px 0 rgba(0,0,0,.12);z-index:2}
+.stag.newyear{background:#A27C45}.stag.seol{background:#1E1E1E}
 .sign small{display:block;font:700 14px/1 'Noto Sans KR',sans-serif;color:#A0773F;margin-bottom:8px}
 .sign h1{margin:0;font:400 42px/1.1 'Jua','Noto Sans KR',sans-serif;color:var(--ink)}
 .sign h1 em{font-style:normal;color:var(--purple)}
@@ -207,6 +209,10 @@ button{font-family:inherit}
 <path d="M46 80.5l3.5 7 3.5-6zM67 81.5l3.5 6 3.5-7z" fill="#fff"/>
 </symbol>
 <!-- 웃음이: 말랑한 노란 몸, 머리 위 한 가닥, 감은 눈 웃음 -->
+<!-- 시즌 깜빡몬: 기본 깜빡몬 위에 의상만 얹는다(8장 시즌 시안과 같은 의상) -->
+<symbol id="monSanta" viewBox="0 -34 120 154"><use href="#mon"/><path d="M30 30L90 26L70 -18Z" fill="#E0353A" stroke="#A81E24" stroke-width="2" stroke-linejoin="round"/><rect x="24" y="22" width="72" height="14" rx="7" fill="#fff" transform="rotate(-4 60 29)"/><circle cx="70" cy="-20" r="8" fill="#fff"/></symbol>
+<symbol id="monSheep" viewBox="0 -34 120 154"><use href="#mon"/><g fill="#fff" stroke="#D9CDBE" stroke-width="2"><circle cx="46" cy="12" r="11"/><circle cx="74" cy="12" r="11"/><circle cx="60" cy="4" r="12"/></g><g fill="#E8D3A6" stroke="#A27C45" stroke-width="3"><circle cx="16" cy="40" r="14"/><circle cx="104" cy="40" r="14"/></g><g fill="none" stroke="#A27C45" stroke-width="3"><circle cx="16" cy="40" r="6"/><circle cx="104" cy="40" r="6"/></g></symbol>
+<symbol id="monSeol" viewBox="0 -34 120 154"><use href="#mon"/><path d="M30 26L26 92M90 26L94 92" stroke="#1E1E1E" stroke-width="2"/><ellipse cx="60" cy="24" rx="52" ry="9" fill="#1E1E1E" opacity=".92"/><rect x="43" y="-10" width="34" height="32" rx="7" fill="#1E1E1E"/></symbol>
 <symbol id="sun" viewBox="0 0 120 120">
 <path d="M56 22c-7-12 3-21 11-16-6 2-6 8-2 13 3-9 13-10 16-4-8-1-12 4-14 9z" fill="#FFD42E" stroke="#E89A00" stroke-width="1.8" stroke-linejoin="round"/>
 <path d="M60 20c25 0 42 19 42 47s-15 45-42 45-42-17-42-45 17-47 42-47z" fill="url(#gBlob)" stroke="#E89A00" stroke-width="1.8"/>
@@ -232,7 +238,23 @@ button{font-family:inherit}
 {
 const app=document.getElementById('app');
 const DUR=20000;
-const use=(id,c)=>'<svg viewBox="0 0 120 120" aria-hidden="true"'+(c?' class="'+c+'"':'')+'><use href="#'+id+'"/></svg>';
+/* 시즌 깜빡몬. 기간: 산타 12.20~12.27(매년), 양띠 2027.1.1~1.10, 설 2027.2.1~2.9(연휴 2.6~2.9의 5일 전부터).
+   시연용: 주소 뒤에 ?season=santa|newyear|seol|off 를 붙이면 기간과 상관없이 바꿀 수 있고, ?date=2027-02-03 처럼 날짜를 정해 볼 수도 있다. */
+const SEASONS={
+ santa:{sym:'monSanta',tag:'산타 깜빡몬 등장 · 12.27까지',title:(y,m)=>(m<7?y-1:y)+'년 마지막 집중력 나이'},
+ newyear:{sym:'monSheep',tag:'양띠 깜빡몬 등장 · 1.10까지',title:(y,m)=>(m>=7?y+1:y)+'년 첫 집중력 나이'},
+ seol:{sym:'monSeol',tag:'설맞이 갓 쓴 깜빡몬 · 2.9까지',title:()=>'설맞이 집중력 나이'}};
+const SEASON=(()=>{let q;try{q=new URLSearchParams(location.search)}catch(e){q=new URLSearchParams('')}
+ let d=new Date();const qd=q.get('date');if(qd&&/^\d{4}-\d{2}-\d{2}$/.test(qd)){const [Y,M,D]=qd.split('-').map(Number);d=new Date(Y,M-1,D,12)}
+ const y=d.getFullYear(),k=y*10000+(d.getMonth()+1)*100+d.getDate(),md=k%10000;
+ let id=q.get('season');if(id==='off')return null;
+ if(!SEASONS[id]){id=null;
+  if(md>=1220&&md<=1227)id='santa';
+  else if(k>=20270101&&k<=20270110)id='newyear';
+  else if(k>=20270201&&k<=20270209)id='seol';}
+ return id?Object.assign({id,year:y,month:d.getMonth()+1},SEASONS[id]):null})();
+const ageTitle=()=>SEASON?SEASON.title(SEASON.year,SEASON.month):'오늘 나의 집중력 나이';
+const use=(id,c)=>'<svg viewBox="0 0 120 120" aria-hidden="true"'+(c?' class="'+c+'"':'')+'><use href="#'+(id==='mon'&&SEASON?SEASON.sym:id)+'"/></svg>';
 const donut=(d,blue)=>'<svg viewBox="0 0 100 100" aria-hidden="true"'+(blue?' style="--ic:#6FA8FF;--ih:#BFD8FF"':'')+'><g transform="rotate('+d+' 50 48)"><use href="#donut"/></g></svg>';
 /* 테두리 전구 12개: 불이 켜지면 노랗게, 함정이면 빨갛게 */
 const BULBS=Array.from({length:12},(_,k)=>{const a=k/12*Math.PI*2;return'<circle class="bulb" cx="'+(100+Math.cos(a)*84).toFixed(1)+'" cy="'+(134+Math.sin(a)*38).toFixed(1)+'" r="5"/>'}).join('');
@@ -341,7 +363,7 @@ const at=(field,el)=>{const a=field.getBoundingClientRect(),b=el.getBoundingClie
 function intro(){
  stopAll();lobby();
  app.innerHTML='<div class="sky"><svg class="hills" viewBox="0 0 440 150" preserveAspectRatio="none" aria-hidden="true"><path d="M0 80q80-60 170-10t160-20 110 10v90H0z" fill="#A6DC86"/><path d="M0 110q110-40 220 0t220-10v50H0z" fill="#7CC463"/><path d="M0 140q220-24 440 0v10H0z" fill="#FFF6E8"/></svg>'+
- '<div class="sign"><small>1분 집중력 나이</small><h1>내 <em>집중력</em>은<br>몇 살일까?</h1></div>'+
+ (SEASON?'<p class="stag '+SEASON.id+'">'+SEASON.tag+'</p>':'')+'<div class="sign"><small>1분 집중력 나이</small><h1>내 <em>집중력</em>은<br>몇 살일까?</h1></div>'+
  '<div class="peek l">'+use('mon')+'</div><div class="peek r">'+use('sun')+'</div>'+sndBtn()+'</div>'+
  '<div class="body"><p class="lead">20초씩 딱 세 판</p><div class="tickets">'+
  GAMES.map((g,i)=>'<div class="ticket"><div class="ic" style="background:'+g.icbg+'">'+g.ic+'</div><div><b>'+(i+1)+'판 '+g.name+'</b><span>'+g.sub+' · 20초</span></div><i>'+(i+1)+'</i></div>').join('')+
@@ -460,7 +482,7 @@ async function cardImage(age,line,lines){
  try{await Promise.all([document.fonts.load('80px Jua'),document.fonts.load('700 30px "Noto Sans KR"')])}catch(e){}
  const W=1080,H=1350,cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d');
  const bg=g.createRadialGradient(W/2,380,40,W/2,380,900);bg.addColorStop(0,'#FFE9B0');bg.addColorStop(.6,'#FFF6E8');g.fillStyle=bg;g.fillRect(0,0,W,H);
- g.textAlign='center';g.fillStyle='#7A6A5C';g.font='44px Jua, sans-serif';g.fillText('오늘 나의 집중력 나이',W/2,200);
+ g.textAlign='center';g.fillStyle='#7A6A5C';g.font='44px Jua, sans-serif';g.fillText(ageTitle(),W/2,200);
  g.beginPath();g.arc(W/2,470,230,0,Math.PI*2);g.fillStyle='#FFD95A';g.fill();g.beginPath();g.arc(W/2,470,200,0,Math.PI*2);g.fillStyle='#fff';g.fill();
  g.fillStyle='#2E241D';g.font='220px Jua, sans-serif';const tw=g.measureText(String(age)).width;g.fillText(String(age),W/2-30,550);
  g.font='80px Jua, sans-serif';g.textAlign='left';g.fillText('세',W/2-30+tw/2+6,550);g.textAlign='center';
@@ -500,7 +522,7 @@ function result(){
   const imp=better(prev,a,b,c);
   try{localStorage.setItem('focus-age-last',JSON.stringify({age,a:{med:a.med,n:a.n},b:{found:b.found},c:{hit:c.hit,fa:c.fa},at:Date.now()}))}catch(e){}
   sfx.fanfare();
-  app.innerHTML='<div class="res">'+sndBtn()+'<div class="medal"><div class="rays"></div><div class="disc"><small>오늘 나의 집중력 나이</small><div class="age" id="age">80<sub>세</sub></div></div></div>'+
+  app.innerHTML='<div class="res">'+sndBtn()+'<div class="medal"><div class="rays"></div><div class="disc"><small>'+ageTitle()+'</small><div class="age" id="age">80<sub>세</sub></div></div></div>'+
   '<span class="line">'+(imp||'오늘 제일 잘한 것: '+names[sc.indexOf(Math.max(...sc))])+'</span><div class="meters">'+rows+'</div>'+
   '<button class="btn" id="again">한 번 더</button><button class="btn white" id="save">결과 카드 저장·공유</button>'+
   '<div class="cta"><b>우리 아이 집중력도 궁금하다면?</b><span>모먼트에서 아이의 집중 흐름을 살펴보세요</span>'+
