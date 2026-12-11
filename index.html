@@ -474,7 +474,8 @@ function mon(st){
 }
 
 /* ── 집중력 나이 계산 (내부 설계 문서 '1분 집중력 나이 · 나이 산출 설계' 4~5단계) ──
-   기준값 μ·σ와 기울기는 논문을 참고한 가정값이다. 보정 연구 뒤 바꾼다. */
+   기준값 μ·σ와 기울기는 논문을 참고한 가정값이다. 보정 연구 뒤 바꾼다.
+   12/11: 잘하는 사람이 20대에 몰려서 μ를 엄격하게 올렸다(25세 평균을 더 잘하는 쪽으로). */
 const DEV=(()=>{const u=navigator.userAgent;const ios=/iPhone|iPad|iPod/.test(u)||(/Macintosh/.test(u)&&navigator.maxTouchPoints>1);
  const and=/Android/.test(u);return{os:ios?'ios':and?'android':'other',lat:ios?58:and?70:65}})();/* Pronk 외 2020 표 4 */
 const probit=p=>{/* 표준정규 분위수 (Acklam 근사) */
@@ -487,20 +488,20 @@ const probit=p=>{/* 표준정규 분위수 (Acklam 근사) */
  q=p-.5;r=q*q;return(((((a[0]*r+a[1])*r+a[2])*r+a[3])*r+a[4])*r+a[5])*q/(((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1)};
 /* 지표: g=판, x=기록 꺼내기, mu·sd=25세 기준(가정), up=클수록 좋음, w=무게, sl=[[이 나이부터, 한 살당 SD 변화]] */
 const METRICS=[
- {g:0,x:r=>r.rt,mu:330,sd:50,up:false,w:.15,sl:[[0,-.010],[50,-.030]]},
- {g:0,x:r=>r.cv,mu:.18,sd:.06,up:false,w:.15,sl:[[0,0],[44,-.023]]},
- {g:1,x:r=>r.find,mu:10,sd:2.5,up:true,w:.30,sl:[[0,-.028],[45,-.019],[60,-.040]]},
- {g:2,x:r=>r.rt,mu:480,sd:60,up:false,w:.20,sl:[[0,-.045]]},
- {g:2,x:r=>r.dp,mu:2.5,sd:.7,up:true,w:.20,sl:[[0,.017],[43,-.026]]}];
+ {g:0,x:r=>r.rt,mu:315,sd:50,up:false,w:.15,sl:[[0,-.010],[50,-.030]]},
+ {g:0,x:r=>r.cv,mu:.165,sd:.06,up:false,w:.15,sl:[[0,0],[44,-.023]]},
+ {g:1,x:r=>r.find,mu:11,sd:2.5,up:true,w:.30,sl:[[0,-.028],[45,-.019],[60,-.040]]},
+ {g:2,x:r=>r.rt,mu:465,sd:60,up:false,w:.20,sl:[[0,-.045]]},
+ {g:2,x:r=>r.dp,mu:2.7,sd:.7,up:true,w:.20,sl:[[0,.017],[43,-.026]]}];
 const slopeAt=(m,t)=>{let s=0;for(const [a,v] of m.sl)if(t>=a)s=v;return s};
 const curve=(m,a)=>{let f=0;if(a>=25)for(let t=25;t<a;t++)f+=slopeAt(m,t);else for(let t=a;t<25;t++)f-=slopeAt(m,t);return f};
 function focusAge(rs){
  const zs=METRICS.map(m=>{const x=m.x(rs[m.g]);if(x==null||!isFinite(x))return null;return clamp((m.up?1:-1)*(x-m.mu)/m.sd,-3,3)});
  const ws=METRICS.map((m,i)=>{if(zs[i]==null)return 0;const o=zs.filter((z,j)=>j!==i&&z!=null);const mean=o.reduce((a,b)=>a+b,0)/(o.length||1);
   return Math.abs(zs[i]-mean)>=3?m.w/2:m.w});/* 한 지표만 크게 어긋나면 터치 오류로 보고 무게 절반 */
- let best=20,bestE=Infinity;
- for(let a=20;a<=80;a++){let e=0;METRICS.forEach((m,i)=>{if(ws[i])e+=ws[i]*(zs[i]-curve(m,a))**2});if(e<bestE){bestE=e;best=a}}
- const age=Math.round(clamp(45+.8*(best-45),20,75));/* 1분 기록은 흔들리니 가운데로 조금 당긴다 */
+ let best=25,bestE=Infinity;
+ for(let a=5;a<=95;a++){let e=0;METRICS.forEach((m,i)=>{if(ws[i])e+=ws[i]*(zs[i]-curve(m,a))**2});if(e<bestE){bestE=e;best=a}}
+ const age=Math.round(clamp(45+.8*(best-45),18,80));/* 화면 나이 18~80세 *//* 1분 기록은 흔들리니 가운데로 조금 당긴다 */
  const game=[0,1,2].map(g=>{const k=METRICS.map((m,i)=>i).filter(i=>METRICS[i].g===g&&zs[i]!=null);
   const z=k.length?k.reduce((a,i)=>a+zs[i],0)/k.length:-3;return clamp(50+z*20,4,100)});/* 막대: 25세 평균이 50 */
  return{age,raw:best,zs,game}}
