@@ -486,25 +486,28 @@ const probit=p=>{/* 표준정규 분위수 (Acklam 근사) */
  if(p<pl){q=Math.sqrt(-2*Math.log(p));return(((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5])/((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1)}
  if(p>1-pl){q=Math.sqrt(-2*Math.log(1-p));return-(((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5])/((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1)}
  q=p-.5;r=q*q;return(((((a[0]*r+a[1])*r+a[2])*r+a[3])*r+a[4])*r+a[5])*q/(((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1)};
-/* 지표: g=판, x=기록 꺼내기, mu·sd=25세 기준(가정), up=클수록 좋음, w=무게, sl=[[이 나이부터, 한 살당 SD 변화]] */
+/* v3 나이 환산표: 지표마다 '이 기록이면 몇 살 평균'인지 표로 두고 사이는 직선으로 잇는다(보정 후 값).
+   곡선 모양은 논문을 따른다: 1판 반응은 50세까지 천천히·그 뒤 빠르게(Der & Deary 2006, Woods 2015),
+   2판 찾기는 거의 직선(Salthouse 2019), 3판 반응은 꾸준히(Fortenbaugh 2015). 숫자 자체는 가정값이다.
+   g=판, x=기록 꺼내기, w=무게, t=[[나이, 그 나이 평균 기록], ...] */
 const METRICS=[
- {g:0,x:r=>r.rt,mu:315,sd:50,up:false,w:.15,sl:[[0,-.010],[50,-.030]]},
- {g:0,x:r=>r.cv,mu:.165,sd:.06,up:false,w:.15,sl:[[0,0],[44,-.023]]},
- {g:1,x:r=>r.find,mu:11,sd:2.5,up:true,w:.30,sl:[[0,-.028],[45,-.019],[60,-.040]]},
- {g:2,x:r=>r.rt,mu:465,sd:60,up:false,w:.20,sl:[[0,-.045]]},
- {g:2,x:r=>r.dp,mu:2.7,sd:.7,up:true,w:.20,sl:[[0,.017],[43,-.026]]}];
-const slopeAt=(m,t)=>{let s=0;for(const [a,v] of m.sl)if(t>=a)s=v;return s};
-const curve=(m,a)=>{let f=0;if(a>=25)for(let t=25;t<a;t++)f+=slopeAt(m,t);else for(let t=a;t<25;t++)f-=slopeAt(m,t);return f};
+ {g:0,x:r=>r.rt,w:.15,t:[[18,250],[25,270],[30,282],[35,294],[40,306],[45,318],[50,330],[55,350],[60,372],[65,398],[70,428],[75,462],[80,500]]},
+ {g:0,x:r=>r.cv,w:.15,t:[[18,.10],[30,.14],[40,.18],[50,.22],[60,.27],[70,.32],[80,.38]]},
+ {g:1,x:r=>r.find,w:.30,t:[[18,15],[25,13.8],[30,13],[40,11.2],[50,9.6],[60,8.1],[70,6.6],[80,5]]},
+ {g:2,x:r=>r.rt,w:.20,t:[[18,400],[25,420],[30,440],[40,475],[50,505],[60,535],[70,570],[80,610]]},
+ {g:2,x:r=>r.dp,w:.20,t:[[18,3.5],[30,3.2],[40,2.9],[50,2.6],[60,2.25],[70,1.85],[80,1.4]]}];
+/* 기록 → 나이. 표 끝을 넘으면 18세·80세. 표가 나이와 함께 커지는지 작아지는지 보고 뒤집는다 */
+const toAge=(m,x)=>{const t=m.t,up=t[t.length-1][1]>t[0][1];const v=k=>up?t[k][1]:-t[k][1];const y=up?x:-x;
+ if(y<=v(0))return t[0][0];if(y>=v(t.length-1))return t[t.length-1][0];
+ for(let k=1;k<t.length;k++)if(y<=v(k))return t[k-1][0]+(t[k][0]-t[k-1][0])*(y-v(k-1))/(v(k)-v(k-1))};
 function focusAge(rs){
- const zs=METRICS.map(m=>{const x=m.x(rs[m.g]);if(x==null||!isFinite(x))return null;return clamp((m.up?1:-1)*(x-m.mu)/m.sd,-3,3)});
- const ws=METRICS.map((m,i)=>{if(zs[i]==null)return 0;const o=zs.filter((z,j)=>j!==i&&z!=null);const mean=o.reduce((a,b)=>a+b,0)/(o.length||1);
-  return Math.abs(zs[i]-mean)>=3?m.w/2:m.w});/* 한 지표만 크게 어긋나면 터치 오류로 보고 무게 절반 */
- let best=25,bestE=Infinity;
- for(let a=5;a<=95;a++){let e=0;METRICS.forEach((m,i)=>{if(ws[i])e+=ws[i]*(zs[i]-curve(m,a))**2});if(e<bestE){bestE=e;best=a}}
- const age=Math.round(clamp(45+.8*(best-45),18,80));/* 화면 나이 18~80세 *//* 1분 기록은 흔들리니 가운데로 조금 당긴다 */
- const game=[0,1,2].map(g=>{const k=METRICS.map((m,i)=>i).filter(i=>METRICS[i].g===g&&zs[i]!=null);
-  const z=k.length?k.reduce((a,i)=>a+zs[i],0)/k.length:-3;return clamp(50+z*20,4,100)});/* 막대: 25세 평균이 50 */
- return{age,raw:best,zs,game}}
+ const ages=METRICS.map(m=>{const x=m.x(rs[m.g]);return x==null||!isFinite(x)?null:toAge(m,x)});
+ const ws=METRICS.map((m,i)=>ages[i]==null?0:m.w);/* 환산 나이가 18~80세로 묶여 있어 한 지표가 튀어도 영향이 제한된다 */
+ const W=ws.reduce((a,b)=>a+b,0);const raw=W?ages.reduce((a,v,i)=>a+(v||0)*ws[i],0)/W:45;
+ const age=Math.round(clamp(raw,18,80));/* 화면 나이 18~80세 */
+ const game=[0,1,2].map(g=>{const k=METRICS.map((m,i)=>i).filter(i=>METRICS[i].g===g&&ages[i]!=null);
+  const a=k.length?k.reduce((s,i)=>s+ages[i],0)/k.length:80;return clamp((80-a)/62*100,4,100)});/* 막대: 18세면 가득, 80세면 거의 빈 막대 */
+ return{age,raw:Math.round(raw*10)/10,ages,game}}
 
 /* 결과: 판마다 실제로 한 행동을 숫자로 보여 준다. 기록이 모자란 판이 있으면 나이를 내지 않고 그 판만 다시 하게 한다. */
 const sec2=ms=>(ms/1000).toFixed(2)+'초';
@@ -584,7 +587,7 @@ function result(){
   const el=document.getElementById('age');const t0=performance.now();
   const run=()=>{const p=clamp((performance.now()-t0)/1200,0,1);el.innerHTML=Math.round(80-(80-age)*(1-Math.pow(1-p,3)))+'<sub>세</sub>';if(p<1)requestAnimationFrame(run)};
   requestAnimationFrame(run);
-  if(/[?&]debug/.test(location.search))app.querySelector('.res').insertAdjacentHTML('beforeend','<p class="foot" style="font-family:monospace">'+DEV.os+' −'+DEV.lat+'ms · â='+FA.raw+' · z='+FA.zs.map(z=>z==null?'-':z.toFixed(2)).join(' ')+'</p>');
+  if(/[?&]debug/.test(location.search))app.querySelector('.res').insertAdjacentHTML('beforeend','<p class="foot" style="font-family:monospace">'+DEV.os+' −'+DEV.lat+'ms · 평균='+FA.raw+' · 판별 나이='+FA.ages.map(v=>v==null?'-':Math.round(v)).join(' ')+'</p>');
   document.getElementById('again').onclick=()=>{R.only=null;play(0)};
  }
  document.getElementById('back').onclick=intro;/* 실제 서비스에서는 하나원큐 놀이터 주소로 돌려보낸다 */
