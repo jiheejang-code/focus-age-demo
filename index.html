@@ -418,7 +418,10 @@ function flash(st){
   else if(state==='trap'){trap++;sfx.trap();off();clearTimeout(missT);fx(st.field,x,y,'함정!',true);st.say('빨간 불은 참기!',true);st.field.classList.remove('shake');void st.field.offsetWidth;st.field.classList.add('shake');next()}
   else{early++;fx(st.field,x,y,'아직!',true);st.say('너무 빨라요',true)}});
  return{start:next,score(){const s=[...rts].sort((a,b)=>a-b);const med=s.length?s[s.length>>1]:999;
-  const v=s.length?clamp((700-med)/400,0,1)*100:0;return{s:clamp(v-miss*6-early*4-trap*8,0,100),ok:s.length>=3,med,n:s.length,miss,early,trap,best}}};
+  /* 나이 계산용: 기종 지연을 빼고 120ms 미만·1500ms 초과는 버린다 */
+  const v=s.map(r=>r-DEV.lat).filter(r=>r>=120&&r<=1500);const vm=v.length?v[v.length>>1]:999;
+  const cv=v.length>=4?(v[Math.floor(v.length*.75)]-v[Math.floor(v.length*.25)])/vm:null;
+  return{ok:v.length>=5,med,n:s.length,miss,early,trap,best,rt:vm,cv}}};
 }
 /* 2판 다른 도넛 찾기 */
 function odd(st){
@@ -438,14 +441,14 @@ function odd(st){
     const win=dt<RIV[L];fx(st.field,x,y,(dt/1000).toFixed(1)+'초');if(win&&L>0)boom(st.field);live&&later(round,200)}
    else{err++;b.classList.remove('no');void b.offsetWidth;b.classList.add('no');st.say('땡!',true)}}))};
  round();
- return{start(){t0=performance.now()},score(){const avg=times.length?times.reduce((a,b)=>a+b,0)/times.length:0;return{s:clamp((ok-err)/12,0,1)*100,ok:ok>=2,found:ok,err,avg}}};
+ return{start(){t0=performance.now()},score(){const avg=times.length?times.reduce((a,b)=>a+b,0)/times.length:0;return{ok:ok>=2,found:ok,err,avg,find:ok-err*.5}}};
 }
 /* 3판 깜빡몬 잡기 */
 function mon(st){
  st.field.insertAdjacentHTML('afterbegin',STAGE3);
  st.stage.innerHTML='<div class="garden">'+Array.from({length:9},(_,j)=>'<button class="mound" data-j="'+j+'" aria-label="구멍 '+(j+1)+'"><div class="hole"></div><div class="pit"><div class="who"></div></div><div class="rim"></div></button>').join('')+'</div>';
  const ms=[...st.stage.querySelectorAll('.mound')];const busy=Array(9).fill(null);
- let go=0,nogo=0,hit=0,miss=0,fa=0,step=0,combo=0,stars=0;
+ let go=0,nogo=0,hit=0,miss=0,fa=0,step=0,combo=0,stars=0;const rts=[];
  const show=(j,kind)=>{const w=ms[j].querySelector('.who');w.innerHTML=kind==='gold'?use('mon','gold'):use(kind==='sun'?'sun':'mon')};
  const clear=j=>{busy[j]=null;ms[j].classList.remove('up','oops')};
  /* 변칙: 7번째부터 두 마리 동시, 9번째부터 황금 깜빡몬, 11번째부터 나왔다가 바뀌는 녀석(웃음이↔깜빡몬) */
@@ -453,19 +456,54 @@ function mon(st){
   const j=free[Math.floor(Math.random()*free.length)];
   let kind=warm||Math.random()<.68?'mon':'sun';if(!warm&&kind==='mon'&&step>8&&Math.random()<.1)kind='gold';
   const swap=!warm&&step>10&&kind!=='gold'&&Math.random()<.28;
-  const id={};busy[j]={kind,id};ms[j].classList.remove('hit');show(j,kind);sfx.pop();requestAnimationFrame(()=>ms[j].classList.add('up'));
-  if(swap)later(()=>{const b=busy[j];if(b&&b.id===id){b.kind=b.kind==='sun'?'mon':'sun';sfx.swap();const w=ms[j].querySelector('.who');w.classList.remove('poof');void w.offsetWidth;w.classList.add('poof');show(j,b.kind)}},420);
+  const id={};busy[j]={kind,id,t:performance.now()};ms[j].classList.remove('hit');show(j,kind);sfx.pop();requestAnimationFrame(()=>ms[j].classList.add('up'));
+  if(swap)later(()=>{const b=busy[j];if(b&&b.id===id){b.kind=b.kind==='sun'?'mon':'sun';b.t=performance.now();sfx.swap();const w=ms[j].querySelector('.who');w.classList.remove('poof');void w.offsetWidth;w.classList.add('poof');show(j,b.kind)}},420);
   later(()=>{const b=busy[j];if(b&&b.id===id){if(b.kind==='sun')nogo++;else{go++;miss++;combo=0}clear(j)}},(warm?1700:Math.max(600,950-step*9))+(swap?380:0))};
  const spawn=()=>{if(!live)return;step++;const warm=step<=2;/* 처음 두 번은 깜빡몬만, 천천히: 규칙 익히기 */
   pop(warm);if(!warm&&step>6&&Math.random()<.3)pop(false);
   later(spawn,warm?1500:Math.max(520,830-step*8))};
  ms.forEach((m,j)=>m.addEventListener('pointerdown',e=>{e.preventDefault();if(!live||!busy[j])return;const [x,y]=at(st.field,m);const k=busy[j].kind;
-  if(k!=='sun'){go++;hit++;combo++;stars+=k==='gold'?3:1;st.score(stars);busy[j]=null;m.classList.remove('up');m.classList.add('hit');
+  if(k!=='sun'){rts.push(performance.now()-busy[j].t);go++;hit++;combo++;stars+=k==='gold'?3:1;st.score(stars);busy[j]=null;m.classList.remove('up');m.classList.add('hit');
    fx(st.field,x,y,k==='gold'?'황금 깜빡몬 +3!':combo>=3?combo+'연속!':'잡았다!');if(k==='gold'||combo%5===0)boom(st.field)}
   else{nogo++;fa++;combo=0;busy[j]=null;m.classList.add('oops');fx(st.field,x,y,'✕ 웃음이 누름',true);later(()=>clear(j),420)}}));
  /* 잡은 비율에서 웃음이를 누른 비율을 뺀다. 아무것도 안 누르면 0점이고 '기록 부족'으로 처리 */
- return{start(){later(spawn,300)},score(){const hr=go?hit/go:0,fr=nogo?fa/nogo:0;return{s:clamp(hr*100-fr*60,0,100),ok:hit+fa>=3,hit,go,fa,nogo,miss}}};
+ return{start(){later(spawn,300)},score(){
+  /* d′: 비율이 0이나 1이면 (횟수+0.5)/(전체+1)로 고친다 */
+  const hr=(hit+.5)/(go+1),fr=(fa+.5)/(nogo+1);const v=rts.map(r=>r-DEV.lat).filter(r=>r>=120&&r<=1500).sort((a,b)=>a-b);
+  return{ok:go>=8&&hit>=3,hit,go,fa,nogo,miss,dp:probit(hr)-probit(fr),rt:v.length?v[v.length>>1]:999}}};
 }
+
+/* ── 집중력 나이 계산 (내부 설계 문서 '1분 집중력 나이 · 나이 산출 설계' 4~5단계) ──
+   기준값 μ·σ와 기울기는 논문을 참고한 가정값이다. 보정 연구 뒤 바꾼다. */
+const DEV=(()=>{const u=navigator.userAgent;const ios=/iPhone|iPad|iPod/.test(u)||(/Macintosh/.test(u)&&navigator.maxTouchPoints>1);
+ const and=/Android/.test(u);return{os:ios?'ios':and?'android':'other',lat:ios?58:and?70:65}})();/* Pronk 외 2020 표 4 */
+const probit=p=>{/* 표준정규 분위수 (Acklam 근사) */
+ const a=[-39.69683028665376,220.9460984245205,-275.9285104469687,138.357751867269,-30.66479806614716,2.506628277459239],
+ b=[-54.47609879822406,161.5858368580409,-155.6989798598866,66.80131188771972,-13.28068155288572],
+ c=[-.007784894002430293,-.3223964580411365,-2.400758277161838,-2.549732539343734,4.374664141464968,2.938163982698783],
+ d=[.007784695709041462,.3224671290700398,2.445134137142996,3.754408661907416],pl=.02425;let q,r;
+ if(p<pl){q=Math.sqrt(-2*Math.log(p));return(((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5])/((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1)}
+ if(p>1-pl){q=Math.sqrt(-2*Math.log(1-p));return-(((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5])/((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1)}
+ q=p-.5;r=q*q;return(((((a[0]*r+a[1])*r+a[2])*r+a[3])*r+a[4])*r+a[5])*q/(((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1)};
+/* 지표: g=판, x=기록 꺼내기, mu·sd=25세 기준(가정), up=클수록 좋음, w=무게, sl=[[이 나이부터, 한 살당 SD 변화]] */
+const METRICS=[
+ {g:0,x:r=>r.rt,mu:330,sd:50,up:false,w:.15,sl:[[0,-.010],[50,-.030]]},
+ {g:0,x:r=>r.cv,mu:.18,sd:.06,up:false,w:.15,sl:[[0,0],[44,-.023]]},
+ {g:1,x:r=>r.find,mu:10,sd:2.5,up:true,w:.30,sl:[[0,-.028],[45,-.019],[60,-.040]]},
+ {g:2,x:r=>r.rt,mu:480,sd:60,up:false,w:.20,sl:[[0,-.045]]},
+ {g:2,x:r=>r.dp,mu:2.5,sd:.7,up:true,w:.20,sl:[[0,.017],[43,-.026]]}];
+const slopeAt=(m,t)=>{let s=0;for(const [a,v] of m.sl)if(t>=a)s=v;return s};
+const curve=(m,a)=>{let f=0;if(a>=25)for(let t=25;t<a;t++)f+=slopeAt(m,t);else for(let t=a;t<25;t++)f-=slopeAt(m,t);return f};
+function focusAge(rs){
+ const zs=METRICS.map(m=>{const x=m.x(rs[m.g]);if(x==null||!isFinite(x))return null;return clamp((m.up?1:-1)*(x-m.mu)/m.sd,-3,3)});
+ const ws=METRICS.map((m,i)=>{if(zs[i]==null)return 0;const o=zs.filter((z,j)=>j!==i&&z!=null);const mean=o.reduce((a,b)=>a+b,0)/(o.length||1);
+  return Math.abs(zs[i]-mean)>=3?m.w/2:m.w});/* 한 지표만 크게 어긋나면 터치 오류로 보고 무게 절반 */
+ let best=20,bestE=Infinity;
+ for(let a=20;a<=80;a++){let e=0;METRICS.forEach((m,i)=>{if(ws[i])e+=ws[i]*(zs[i]-curve(m,a))**2});if(e<bestE){bestE=e;best=a}}
+ const age=Math.round(clamp(45+.8*(best-45),20,75));/* 1분 기록은 흔들리니 가운데로 조금 당긴다 */
+ const game=[0,1,2].map(g=>{const k=METRICS.map((m,i)=>i).filter(i=>METRICS[i].g===g&&zs[i]!=null);
+  const z=k.length?k.reduce((a,i)=>a+zs[i],0)/k.length:-3;return clamp(50+z*20,4,100)});/* 막대: 25세 평균이 50 */
+ return{age,raw:best,zs,game}}
 
 /* 결과: 판마다 실제로 한 행동을 숫자로 보여 준다. 기록이 모자란 판이 있으면 나이를 내지 않고 그 판만 다시 하게 한다. */
 const sec2=ms=>(ms/1000).toFixed(2)+'초';
@@ -511,12 +549,19 @@ async function shareCard(age,line,lines){
 function result(){
  stopAll();lobby();const a=R[0],b=R[1],c=R[2];const names=['반응 속도','눈썰미','참을성'];
  const bad=[a,b,c].map((r,i)=>r.ok?-1:i).filter(i=>i>=0);
- const sc=[a.s,b.s,c.s];const age=Math.round(clamp(72-(sc[0]+sc[1]+sc[2])/3*.5,20,75));
+ const FA=focusAge([a,b,c]);const sc=FA.game;const age=FA.age;
+ /* 아무 데나 누른 기록: 나이를 내지 않는다 */
+ const wild=!bad.length&&((c.nogo>=2&&c.fa/c.nogo>.5)||b.err>b.found);
  let prev=null;try{prev=JSON.parse(localStorage.getItem('focus-age-last')||'null')}catch(e){}
  TITLE=ageTitle(prev);
  const rows=[GAMES[0].ic,GAMES[1].ic,use('mon')].map((ic,i)=>'<div class="m'+(bad.includes(i)?' thin':'')+'">'+ic+'<div><p><span>'+(i+1)+'판 '+names[i]+'</span></p><div class="bar"><i style="width:'+Math.max(4,Math.round(sc[i]))+'%"></i></div><small class="fact">'+(bad.includes(i)?'기록 부족':facts[i]([a,b,c][i]))+'</small></div></div>').join('');
  const back='<button class="btn white" id="back">돌아가기</button><p class="foot">재미로 보는 결과이며 의학적 진단이 아닙니다.</p></div>';
- if(bad.length){const k=bad[0];sfx.thin();
+ if(wild){sfx.thin();
+  app.innerHTML='<div class="res">'+sndBtn()+'<div class="medal"><div class="disc"><small>집중력 나이</small><div class="age" style="font-size:44px">다시 한 번!</div></div></div>'+
+  '<span class="line">규칙대로 다시 해 볼까요?</span><p class="foot" style="margin-top:0">'+(b.err>b.found?'2판에서 틀린 도넛을 많이 눌렀어요.':'3판에서 웃음이를 많이 눌렀어요.')+' 깜빡몬만, 다른 도넛만 눌러 주세요.</p>'+
+  '<button class="btn" id="redo">처음부터 다시 하기</button>'+back;
+  document.getElementById('redo').onclick=()=>{R.only=null;play(0)};
+ }else if(bad.length){const k=bad[0];sfx.thin();
   app.innerHTML='<div class="res">'+sndBtn()+'<div class="medal"><div class="disc"><small>집중력 나이</small><div class="age" style="font-size:54px">기록 부족</div></div></div>'+
   '<span class="line">'+(k+1)+'판 '+GAMES[k].name+'에서 누른 횟수가 적어요</span><div class="meters">'+rows+'</div>'+
   '<button class="btn" id="redo">'+(k+1)+'판만 다시 하기</button>'+back;
@@ -535,6 +580,7 @@ function result(){
   const el=document.getElementById('age');const t0=performance.now();
   const run=()=>{const p=clamp((performance.now()-t0)/1200,0,1);el.innerHTML=Math.round(80-(80-age)*(1-Math.pow(1-p,3)))+'<sub>세</sub>';if(p<1)requestAnimationFrame(run)};
   requestAnimationFrame(run);
+  if(/[?&]debug/.test(location.search))app.querySelector('.res').insertAdjacentHTML('beforeend','<p class="foot" style="font-family:monospace">'+DEV.os+' −'+DEV.lat+'ms · â='+FA.raw+' · z='+FA.zs.map(z=>z==null?'-':z.toFixed(2)).join(' ')+'</p>');
   document.getElementById('again').onclick=()=>{R.only=null;play(0)};
  }
  document.getElementById('back').onclick=intro;/* 실제 서비스에서는 하나원큐 놀이터 주소로 돌려보낸다 */
