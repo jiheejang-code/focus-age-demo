@@ -241,8 +241,8 @@ const DUR=20000;
 /* 시즌 깜빡몬. 기간: 산타 12.20~12.27(매년), 양띠 2027.1.1~1.10, 설 2027.2.1~2.9(연휴 2.6~2.9의 5일 전부터).
    시연용: 주소 뒤에 ?season=santa|newyear|seol|off 를 붙이면 기간과 상관없이 바꿀 수 있고, ?date=2027-02-03 처럼 날짜를 정해 볼 수도 있다. */
 const SEASONS={
- santa:{sym:'monSanta',tag:'산타 깜빡몬 등장 · 12.27까지',title:(y,m)=>(m<7?y-1:y)+'년 마지막 집중력 나이'},
- newyear:{sym:'monSheep',tag:'양띠 깜빡몬 등장 · 1.10까지',title:(y,m)=>(m>=7?y+1:y)+'년 첫 집중력 나이'},
+ santa:{sym:'monSanta',tag:'산타 깜빡몬 등장 · 12.27까지',title:(y,m)=>(m<7?y-1:y)+'년 연말 집중력 나이'},
+ newyear:{sym:'monSheep',tag:'양띠 깜빡몬 등장 · 1.10까지',title:(y,m,first)=>(m>=7?y+1:y)+(first?'년 첫 집중력 나이':'년 새해 집중력 나이')},
  seol:{sym:'monSeol',tag:'설맞이 갓 쓴 깜빡몬 · 2.9까지',title:()=>'설맞이 집중력 나이'}};
 const SEASON=(()=>{let q;try{q=new URLSearchParams(location.search)}catch(e){q=new URLSearchParams('')}
  let d=new Date();const qd=q.get('date');if(qd&&/^\d{4}-\d{2}-\d{2}$/.test(qd)){const [Y,M,D]=qd.split('-').map(Number);d=new Date(Y,M-1,D,12)}
@@ -253,7 +253,9 @@ const SEASON=(()=>{let q;try{q=new URLSearchParams(location.search)}catch(e){q=n
   else if(k>=20270101&&k<=20270110)id='newyear';
   else if(k>=20270201&&k<=20270209)id='seol';}
  return id?Object.assign({id,year:y,month:d.getMonth()+1},SEASONS[id]):null})();
-const ageTitle=()=>SEASON?SEASON.title(SEASON.year,SEASON.month):'오늘 나의 집중력 나이';
+/* '첫'은 이 기기에 그해 기록이 없을 때만 붙인다(처음 하는 사람 포함). 기록은 기기 안에만 있다. */
+let TITLE='오늘 나의 집중력 나이';
+const ageTitle=prev=>{if(!SEASON)return'오늘 나의 집중력 나이';const ty=SEASON.month>=7&&SEASON.id==='newyear'?SEASON.year+1:SEASON.year;const first=!(prev&&prev.at&&new Date(prev.at).getFullYear()>=ty);return SEASON.title(SEASON.year,SEASON.month,first)};
 const use=(id,c)=>'<svg viewBox="0 0 120 120" aria-hidden="true"'+(c?' class="'+c+'"':'')+'><use href="#'+(id==='mon'&&SEASON?SEASON.sym:id)+'"/></svg>';
 const donut=(d,blue)=>'<svg viewBox="0 0 100 100" aria-hidden="true"'+(blue?' style="--ic:#6FA8FF;--ih:#BFD8FF"':'')+'><g transform="rotate('+d+' 50 48)"><use href="#donut"/></g></svg>';
 /* 테두리 전구 12개: 불이 켜지면 노랗게, 함정이면 빨갛게 */
@@ -482,7 +484,7 @@ async function cardImage(age,line,lines){
  try{await Promise.all([document.fonts.load('80px Jua'),document.fonts.load('700 30px "Noto Sans KR"')])}catch(e){}
  const W=1080,H=1350,cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d');
  const bg=g.createRadialGradient(W/2,380,40,W/2,380,900);bg.addColorStop(0,'#FFE9B0');bg.addColorStop(.6,'#FFF6E8');g.fillStyle=bg;g.fillRect(0,0,W,H);
- g.textAlign='center';g.fillStyle='#7A6A5C';g.font='44px Jua, sans-serif';g.fillText(ageTitle(),W/2,200);
+ g.textAlign='center';g.fillStyle='#7A6A5C';g.font='44px Jua, sans-serif';g.fillText(TITLE,W/2,200);
  g.beginPath();g.arc(W/2,470,230,0,Math.PI*2);g.fillStyle='#FFD95A';g.fill();g.beginPath();g.arc(W/2,470,200,0,Math.PI*2);g.fillStyle='#fff';g.fill();
  g.fillStyle='#2E241D';g.font='220px Jua, sans-serif';const tw=g.measureText(String(age)).width;g.fillText(String(age),W/2-30,550);
  g.font='80px Jua, sans-serif';g.textAlign='left';g.fillText('세',W/2-30+tw/2+6,550);g.textAlign='center';
@@ -511,6 +513,7 @@ function result(){
  const bad=[a,b,c].map((r,i)=>r.ok?-1:i).filter(i=>i>=0);
  const sc=[a.s,b.s,c.s];const age=Math.round(clamp(72-(sc[0]+sc[1]+sc[2])/3*.5,20,75));
  let prev=null;try{prev=JSON.parse(localStorage.getItem('focus-age-last')||'null')}catch(e){}
+ TITLE=ageTitle(prev);
  const rows=[GAMES[0].ic,GAMES[1].ic,use('mon')].map((ic,i)=>'<div class="m'+(bad.includes(i)?' thin':'')+'">'+ic+'<div><p><span>'+(i+1)+'판 '+names[i]+'</span></p><div class="bar"><i style="width:'+Math.max(4,Math.round(sc[i]))+'%"></i></div><small class="fact">'+(bad.includes(i)?'기록 부족':facts[i]([a,b,c][i]))+'</small></div></div>').join('');
  const back='<button class="btn white" id="back">돌아가기</button><p class="foot">재미로 보는 결과이며 의학적 진단이 아닙니다.</p></div>';
  if(bad.length){const k=bad[0];sfx.thin();
@@ -522,7 +525,7 @@ function result(){
   const imp=better(prev,a,b,c);
   try{localStorage.setItem('focus-age-last',JSON.stringify({age,a:{med:a.med,n:a.n},b:{found:b.found},c:{hit:c.hit,fa:c.fa},at:Date.now()}))}catch(e){}
   sfx.fanfare();
-  app.innerHTML='<div class="res">'+sndBtn()+'<div class="medal"><div class="rays"></div><div class="disc"><small>'+ageTitle()+'</small><div class="age" id="age">80<sub>세</sub></div></div></div>'+
+  app.innerHTML='<div class="res">'+sndBtn()+'<div class="medal"><div class="rays"></div><div class="disc"><small>'+TITLE+'</small><div class="age" id="age">80<sub>세</sub></div></div></div>'+
   '<span class="line">'+(imp||'오늘 제일 잘한 것: '+names[sc.indexOf(Math.max(...sc))])+'</span><div class="meters">'+rows+'</div>'+
   '<button class="btn" id="again">한 번 더</button><button class="btn white" id="save">결과 카드 저장·공유</button>'+
   '<div class="cta"><b>우리 아이 집중력도 궁금하다면?</b><span>모먼트에서 아이의 집중 흐름을 살펴보세요</span>'+
